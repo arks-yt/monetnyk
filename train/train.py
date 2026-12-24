@@ -45,7 +45,7 @@ for n in os.listdir("data"):
 labels, train, test = [], [], []
 for line in open("train/selected.txt"):
     name, ids = line.split(":"); cls = len(labels); labels.append(name)
-    paths = [index[f"{name}-{i}"] for i in ids.split()]
+    paths = [index[i if i in index else f"{name}-{i}"] for i in ids.split()]
     # hold out whole source images so both crops of one picture stay together
     groups = sorted({p.rsplit("-", 1)[0] for p in paths}); random.shuffle(groups)
     held = set(groups[: max(1, len(groups) // 4)] if len(groups) >= 5 else [])
