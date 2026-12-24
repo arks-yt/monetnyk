@@ -42,6 +42,8 @@ for n in os.listdir("data"):
     if os.path.isdir("data/" + n) and n != "sheets":
         for f in os.listdir("data/" + n): index[f[:-4]] = f"data/{n}/{f}"
 
+for f in os.listdir("data2/crops"): index[f[:-4]] = f"data2/crops/{f}"
+
 labels, train, test = [], [], []
 for line in open("train/selected.txt"):
     name, ids = line.split(":"); cls = len(labels); labels.append(name)
