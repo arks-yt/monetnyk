@@ -55,9 +55,13 @@ def openverse():
 def main():
     shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT + "/crops"); os.makedirs(OUT + "/sheets")
     rows, done, hashes = [], set(), []
-    for source in (openverse, commons):
+    start = time.time()
+    log = open(OUT + "/sources.csv", "w", newline="", encoding="utf-8"); writer = csv.writer(log)
+    writer.writerow(["file", "guess", "title", "license", "author", "page"])
+    for source in (commons,):   # Openverse gave street photos and rate limits, so it is not used
         try:
             for url, title, lic, author, link in source():
+                if time.time() - start > 3000: break
                 if url in done: continue
                 done.add(url)
                 try:
@@ -72,13 +76,11 @@ def main():
                     hashes.append(h)
                     name = f"{len(rows):05d}"
                     cv2.imwrite(f"{OUT}/crops/{name}.jpg", c, [cv2.IMWRITE_JPEG_QUALITY, 92])
-                    rows.append([name, nominal(title) or "", title, lic, author, link])
+                    rows.append([name, nominal(title) or "", title, lic, author, link]); writer.writerow(rows[-1]); log.flush()
                 if len(rows) >= 2500: break
         except Exception as e:
             print("source failed", source.__name__, e)
         print(source.__name__, "done, crops so far", len(rows), flush=True)
-        with open(OUT + "/sources.csv", "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f); w.writerow(["file", "guess", "title", "license", "author", "page"]); w.writerows(rows)
     for s in range(0, len(rows), 100):
         canvas = np.full((10 * 145, 10 * 128, 3), 255, np.uint8)
         for i, r in enumerate(rows[s:s + 100]):

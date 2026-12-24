@@ -24,7 +24,7 @@ def get(url, **params):
     for attempt in range(6):
         r = session.get(url, params=params or None, timeout=60)
         if r.status_code == 429 or r.status_code >= 500:
-            time.sleep(int(r.headers.get("retry-after", 0) or 0) or 10 * (attempt + 1)); continue
+            time.sleep(min(int(r.headers.get("retry-after", 0) or 0) or 10 * (attempt + 1), 60)); continue
         r.raise_for_status(); return r
     raise RuntimeError("gave up: " + url)
 
