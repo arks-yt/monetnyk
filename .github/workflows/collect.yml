@@ -1,0 +1,26 @@
+name: collect coin photos
+on:
+  workflow_dispatch:
+  push:
+    paths: ["train/collect.py", ".github/workflows/collect.yml"]
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install opencv-python-headless numpy requests
+      - run: python train/collect.py 2>&1 | tee collect.log
+        shell: bash
+      - name: save results
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data collect.log 2>/dev/null || git add -A collect.log
+          git commit -m "data: collected coin photos" || exit 0
+          git push
