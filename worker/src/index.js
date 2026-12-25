@@ -3,11 +3,13 @@ const MAX = 1_500_000, NOM = /^\d{1,2} (коп|грн)$/, JPG = /^data:image\/jp
 const txt = (v, n) => String(v ?? '').slice(0, n);
 
 export function clean(d) {
-  if (!d || typeof d !== 'object' || d.ok !== true || !NOM.test(d.nom)) return null;
+  if (!d || typeof d !== 'object' || d.ok !== true) return null;
+  const cid = /^[a-z0-9]{6,20}$/.test(d.cid) ? d.cid : '', sure = d.sure !== false;
+  if (!NOM.test(d.nom) && (sure || !cid)) return null;   // an unread coin may come without a nominal
   const im = (Array.isArray(d.im) ? d.im : []).slice(0, 3).map(s => typeof s === 'string' && s.length < 500_000 && JPG.test(s) ? s : null);
-  if (!im[0] && !im[1]) return null;
+  if (!im[0] && !im[1] && !(cid && sure)) return null;   // the person's answer follows its photos by cid
   return {
-    nom: d.nom, yr: Number.isInteger(d.yr) && d.yr > 1990 && d.yr < 2100 ? d.yr : 0, mem: txt(d.mem, 80),
+    cid, sure, nom: NOM.test(d.nom) ? d.nom : '', yr: Number.isInteger(d.yr) && d.yr > 1990 && d.yr < 2100 ? d.yr : 0, mem: txt(d.mem, 80),
     guess: [txt(d.guess?.[0], 10), Number(d.guess?.[1]) || 0],
     seen: (Array.isArray(d.seen) ? d.seen : []).slice(0, 60).map(z => [txt(z?.[0], 160), !!z?.[1], txt(z?.[2], 2)]),
     who: /^[a-z0-9]{6,20}$/.test(d.who) ? d.who : '', im, at: Date.now()
