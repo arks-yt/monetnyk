@@ -1,0 +1,8 @@
+{
+  "name": "monetnyk-foto",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // no secrets here: the GitHub token is added in Cloudflare as the secret GH_TOKEN
+  "vars": { "REPO": "arks-yt/monetnyk-foto", "ORIGIN": "https://arks-yt.github.io" },
+  "ratelimits": [{ "name": "RL", "namespace_id": "4101", "simple": { "limit": 20, "period": 60 } }]
+}
