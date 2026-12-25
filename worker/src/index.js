@@ -1,4 +1,4 @@
-// Скринька Монетника: приймає фото монет від людей, які дали згоду, і складає їх у приватний репозиторій.
+// Скринька Монетника: приймає фото монет від людей, які дали згоду, і тримає їх, доки їх не забере приватний репозиторій.
 const MAX = 1_500_000, NOM = /^\d{1,2} (коп|грн)$/, JPG = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/;
 const txt = (v, n) => String(v ?? '').slice(0, n);
 
@@ -14,28 +14,40 @@ export function clean(d) {
   };
 }
 
+// GitHub signs a short-lived pass for each workflow run; we check the signature and which repository it is for.
+const ISS = 'https://token.actions.githubusercontent.com', b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+let KEYS = null, KAT = 0;
+async function mine(req, env) {
+  try {
+    const t = (req.headers.get('Authorization') || '').replace(/^Bearer /, ''), [h, p, g] = t.split('.'); if (!g) return false;
+    const J = x => JSON.parse(new TextDecoder().decode(b64(x))), H = J(h), P = J(p), now = Date.now() / 1000;
+    if (H.alg !== 'RS256' || P.iss !== ISS || P.aud !== 'monetnyk-foto' || P.repository !== env.REPO || P.ref !== 'refs/heads/main' || !(P.exp > now) || P.nbf > now + 60) return false;
+    if (!KEYS || Date.now() - KAT > 36e5 || !KEYS.some(k => k.kid === H.kid)) { KEYS = (await (await fetch(env.JWKS || ISS + '/.well-known/jwks')).json()).keys; KAT = Date.now(); }
+    const k = KEYS.find(k => k.kid === H.kid); if (!k) return false;
+    const key = await crypto.subtle.importKey('jwk', { kty: k.kty, n: k.n, e: k.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64(g), new TextEncoder().encode(h + '.' + p));
+  } catch { return false; }
+}
+
 export default {
   async fetch(req, env) {
-    const good = req.headers.get('Origin') === env.ORIGIN;
     const H = { 'Access-Control-Allow-Origin': env.ORIGIN, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Vary': 'Origin' };
-    const say = (status, m) => Response.json({ m }, { status, headers: H });
+    const say = (status, m) => Response.json({ m }, { status, headers: H }), path = new URL(req.url).pathname;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
-    if (req.method === 'GET') return say(200, env.GH_TOKEN ? 'скринька працює, ключ є' : 'скринька працює, ключа GH_TOKEN ще нема');
-    if (req.method !== 'POST' || !good) return say(403, 'ні');
-    if (!env.GH_TOKEN) return say(503, 'нема ключа');
+    if (path === '/pull' || path === '/done') {
+      if (req.method !== 'POST' || !(await mine(req, env))) return say(403, 'ні');
+      if (path === '/done') { const { keys } = await req.json(); for (const k of (Array.isArray(keys) ? keys : []).slice(0, 25)) if (/^c\/[a-z0-9-]+$/.test(k)) await env.BOX.delete(k); return say(200, 'стерто'); }
+      const L = await env.BOX.list({ prefix: 'c/', limit: 15 }), out = [];
+      for (const { name } of L.keys) { const v = await env.BOX.get(name, 'json'); if (v) out.push({ key: name, coin: v }); }
+      return Response.json({ coins: out, more: !L.list_complete });
+    }
+    if (req.method === 'GET') return say(200, 'скринька працює');
+    if (req.method !== 'POST' || req.headers.get('Origin') !== env.ORIGIN) return say(403, 'ні');
     if (+(req.headers.get('Content-Length') || 0) > MAX) return say(413, 'завелике');
     if (env.RL && !(await env.RL.limit({ key: req.headers.get('CF-Connecting-IP') || 'x' })).success) return say(429, 'зачекай');
     let d; try { const t = await req.text(); if (t.length > MAX) return say(413, 'завелике'); d = clean(JSON.parse(t)); } catch { d = null; }
     if (!d) return say(400, 'не те');
-    const day = new Date(d.at).toISOString().slice(0, 10), id = d.at.toString(36) + crypto.randomUUID().slice(0, 6);
-    const bytes = new TextEncoder().encode(JSON.stringify(d)); let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    const body = JSON.stringify({ message: `${d.nom} ${d.yr}`, content: btoa(bin) });
-    for (let n = 0; n < 4; n++) {
-      const r = await fetch(`${env.GH_API || 'https://api.github.com'}/repos/${env.REPO}/contents/coins/${day}/${id}.json`, { method: 'PUT', body, headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'monetnyk-foto', 'Content-Type': 'application/json' } });
-      if (r.ok) return say(200, 'прийнято');
-      if (r.status !== 409 && r.status < 500) { console.error('github', r.status); return say(502, 'GitHub відповів ' + r.status); }
-      await new Promise(z => setTimeout(z, 300 * (n + 1) + Math.random() * 400));   // two photos at once: try again
-    }
-    return say(502, 'не вийшло');
+    await env.BOX.put(`c/${d.at}-${crypto.randomUUID().slice(0, 8)}`, JSON.stringify(d), { expirationTtl: 60 * 86400 });
+    return say(200, 'прийнято');
   }
 };
