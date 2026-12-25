@@ -36,12 +36,21 @@ export default {
     const H = { 'Access-Control-Allow-Origin': env.ORIGIN, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Vary': 'Origin' };
     const say = (status, m) => Response.json({ m }, { status, headers: H }), path = new URL(req.url).pathname;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
-    if (path === '/pull' || path === '/done') {
+    if (path === '/pull' || path === '/done' || path === '/put') {
       if (req.method !== 'POST' || !(await mine(req, env))) return say(403, 'ні');
+      if (path === '/put') {   // answers written in the private repository go back to the phone that sent the photos
+        const { who, list } = await req.json(); if (!/^[a-z0-9]{6,20}$/.test(who) || !Array.isArray(list)) return say(400, 'не те');
+        await env.BOX.put('a/' + who, JSON.stringify(list.slice(-300)), { expirationTtl: 400 * 86400 }); return say(200, 'передано');
+      }
       if (path === '/done') { const { keys } = await req.json(); for (const k of (Array.isArray(keys) ? keys : []).slice(0, 25)) if (/^c\/[a-z0-9-]+$/.test(k)) await env.BOX.delete(k); return say(200, 'стерто'); }
       const L = await env.BOX.list({ prefix: 'c/', limit: 15 }), out = [];
       for (const { name } of L.keys) { const v = await env.BOX.get(name, 'json'); if (v) out.push({ key: name, coin: v }); }
       return Response.json({ coins: out, more: !L.list_complete });
+    }
+    if (req.method === 'GET' && path === '/ans') {
+      const who = new URL(req.url).searchParams.get('who') || ''; if (!/^[a-z0-9]{6,20}$/.test(who)) return say(400, 'не те');
+      if (env.RL && !(await env.RL.limit({ key: 'g' + (req.headers.get('CF-Connecting-IP') || 'x') })).success) return say(429, 'зачекай');
+      return Response.json((await env.BOX.get('a/' + who, 'json')) || [], { headers: { ...H, 'Cache-Control': 'no-store' } });
     }
     if (req.method === 'GET') return say(200, 'скринька працює');
     if (req.method !== 'POST' || req.headers.get('Origin') !== env.ORIGIN) return say(403, 'ні');
