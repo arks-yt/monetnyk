@@ -1,4 +1,4 @@
-const C='monetnyk-32',F=['./','icon180.png','icon192.png','manifest.webmanifest'];
+const C='monetnyk-33',F=['./','icon180.png','icon192.png','manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('monetnyk-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 /* newest page when online, the saved one when not; never touches the AI calls */
